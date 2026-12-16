@@ -30,8 +30,9 @@ body.touch #joy{display:block}body.touch .hb{display:flex}
 <div class="hb" id="hl" data-h="0">L</div><div class="hb" id="hr" data-h="1">R</div>
 <div id="msg"><h1>🦍 MONKE LAB TAG</h1>
 <p>Fan-made tribute inspired by Gorilla Tag. Push off the floor, walls and pillars with your hands to hop, climb and fly through the lab. Don’t be IT when time ticks!</p>
-<p id="how"></p><p>🥽 <b>VR:</b> open this page in your headset browser (Quest Browser) and press Enter VR. Real arm-swing movement: push your hands into the floor, walls or pillars and pull them toward you to launch. Your hands turn red when you are IT.</p><button id="go">Play (flat screen)</button><button id="vr" style="display:none">🥽 Enter VR</button></div>
+<p id="how"></p><p>🥽 <b>VR:</b> open this page in your headset browser (Quest Browser) and press Enter VR. Real arm-swing movement: push your hands into the floor, walls or pillars and pull them toward you to launch. Your hands turn red when you are IT.</p><p>Online room code (friends who type the same code join you; blank = offline):</p><input id="room" value="lobby" maxlength="20" style="font-size:1rem;padding:8px 12px;border-radius:8px;border:0;text-align:center"><button id="go">Play (flat screen)</button><button id="vr" style="display:none">🥽 Enter VR</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const T=THREE,touch=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 if(touch)document.body.classList.add('touch');
@@ -110,7 +111,7 @@ addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifie
 const te=e=>{for(const t of e.changedTouches){if(t.identifier===jid){jid=null;mv.x=mv.y=0;knob.style.transform=''}if(t.identifier===lid)lid=null;if(t.identifier in hid){th[hid[t.identifier]]=false;delete hid[t.identifier]}}};
 addEventListener('touchend',te);addEventListener('touchcancel',te);
 const msg=document.getElementById('msg'),go=document.getElementById('go'),st=document.getElementById('st'),sub=document.getElementById('sub'),fl=document.getElementById('flash');
-go.onclick=()=>{msg.style.display='none';playing=true;go.textContent='Resume';if(!touch)ren.domElement.requestPointerLock();else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})};
+go.onclick=()=>{startNet();msg.style.display='none';playing=true;go.textContent='Resume';if(!touch)ren.domElement.requestPointerLock();else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})};
 // ---- GAME ----
 const V=new T.Vector3();
 function look(){const c=Math.cos(pitch);return new T.Vector3(-Math.sin(yaw)*c,Math.sin(pitch),-Math.cos(yaw)*c)}
@@ -137,7 +138,7 @@ function botAI(b,dt){let dx,dz,cap;b.imm-=dt;
 let xrInit=false,fid=0,xrFid=-1,fdt=.016;
 const vrb=document.getElementById('vr');
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)vrb.style.display='block'}).catch(()=>{});
-vrb.onclick=async()=>{try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});ren.xr.setReferenceSpaceType('local-floor');await ren.xr.setSession(s);xrInit=true;P.r=.3;playing=true;msg.style.display='none';hands.forEach(h=>h.visible=false);
+vrb.onclick=async()=>{startNet();try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});ren.xr.setReferenceSpaceType('local-floor');await ren.xr.setSession(s);xrInit=true;P.r=.3;playing=true;msg.style.display='none';hands.forEach(h=>h.visible=false);
  s.addEventListener('end',()=>{playing=false;P.r=.45;rig.position.set(0,0,0);hands.forEach(h=>h.visible=true);msg.style.display='flex'})}catch(e){vrb.textContent='VR could not start here'}};
 const ctl=[0,1].map(i=>{const c=ren.xr.getController(i);rig.add(c);c.add(new T.Mesh(new T.SphereGeometry(.07,12,10),new T.MeshLambertMaterial({color:skin})));return c});
 const hl=[new T.Vector3(),new T.Vector3()],ht=[false,false],hv=[new T.Vector3(),new T.Vector3()];
@@ -153,6 +154,38 @@ function xrStep(d){const hd=cam.position;
    ht[i]=hit;hl[i].set(c.x,c.y,c.z)}}
  if(ht[0]||ht[1])P.v.set(0,0,0);else{P.v.y-=14*d;const f=Math.exp(-.05*d);P.v.x*=f;P.v.z*=f}
  phys(P,d);rig.position.set(P.p.x-hd.x,P.p.y-hd.y,P.p.z-hd.z)}
+// ---- MULTIPLAYER (PeerJS, host-authoritative) ----
+bots.forEach((b,i)=>{b.nid='b'+i;b.tp=b.p.clone()});P.nid='H';
+const net={role:'solo',conns:[],hostConn:null,rp:{},n:0,err:'',started:false};
+const q=v=>Math.round(v*100)/100;
+const myYaw=()=>{if(!ren.xr.isPresenting)return yaw;cam.getWorldDirection(V);return Math.atan2(-V.x,-V.z)};
+function addRP(id){const col=[0xff9f43,0x54a0ff,0x1dd1a1,0xf368e0,0xfeca57,0x48dbfb][net.n%6];
+ const g=new T.Group(),bm=new T.MeshLambertMaterial({color:col}),bo=new T.Mesh(new T.SphereGeometry(.4,12,10),bm);bo.scale.set(1,1.1,.9);g.add(bo);
+ const hd=new T.Mesh(new T.SphereGeometry(.24,12,10),new T.MeshLambertMaterial({color:skin}));hd.position.set(0,.5,.12);g.add(hd);
+ for(const sx of[-1,1]){const a=new T.Mesh(new T.CylinderGeometry(.08,.08,1.1,6),bm);a.position.set(sx*.5,-.1,.2);a.rotation.x=.3;g.add(a)}
+ scene.add(g);const e={p:new T.Vector3(),v:new T.Vector3(),r:.45,imm:0,nid:id,name:'Player '+(++net.n),mesh:g,mat:bm,col,yaw:0,tp:new T.Vector3()};net.rp[id]=e;ents.push(e);return e}
+function dropPlayer(id){const r=net.rp[id];if(!r)return;scene.remove(r.mesh);ents.splice(ents.indexOf(r),1);if(it===r)it=bots[0];delete net.rp[id]}
+function hostData(c,d){if(d.t!=='p')return;const r=net.rp[c.peer]||addRP(c.peer);r.p.set(d.x,d.y,d.z);r.tp.copy(r.p);r.yaw=d.yaw}
+function clientData(d){if(d.t!=='s')return;const seen={};
+ for(const [id,x,y,z,yw,im,nm] of d.pl){if(id===P.nid){P.imm=im;continue}seen[id]=1;const r=net.rp[id]||addRP(id);r.tp.set(x,y,z);r.p.set(x,y,z);r.yaw=yw;r.imm=im;r.name=nm}
+ for(const k in net.rp)if(!seen[k])dropPlayer(k);
+ d.bt.forEach((a,i)=>{const b=bots[i];b.p.set(a[0],a[1],a[2]);b.tp.set(a[0],a[1],a[2]);b.imm=a[5];if(a[3]||a[4])b.mesh.rotation.y=Math.atan2(a[3],a[4])});
+ const t=ents.find(e=>e.nid===d.it);if(t)it=t}
+function toSolo(){if(net.role!=='client')return;net.role='solo';net.hostConn=null;net.err='  |  Host left, playing solo';P.nid='H';for(const k in net.rp)dropPlayer(k);it=bots[0]}
+function startNet(){if(net.started)return;net.started=true;const code=document.getElementById('room').value.replace(/[^\w-]/g,'').slice(0,20);if(!code)return;
+ if(!window.Peer){net.err='  |  Online unavailable, playing solo';return}
+ net.err='  |  Connecting...';setTimeout(()=>{if(net.role==='solo'&&net.err.includes('Connecting'))net.err='  |  Online unavailable here, playing solo'},9000);
+ const id='monkelab-'+code,pr=new Peer(id);
+ pr.on('open',()=>{net.role='host';net.err=''});
+ pr.on('connection',c=>{c.on('open',()=>net.conns.push(c));c.on('data',d=>hostData(c,d));c.on('close',()=>{net.conns=net.conns.filter(x=>x!==c);dropPlayer(c.peer)});c.on('error',()=>{})});
+ pr.on('error',e=>{if(e.type!=='unavailable-id'){if(net.role==='solo')net.err='  |  Online error: '+e.type;return}
+  const cp=new Peer();cp.on('open',me=>{const c=cp.connect(id);c.on('open',()=>{net.role='client';net.err='';net.hostConn=c;P.nid=me});c.on('data',clientData);c.on('close',toSolo);c.on('error',toSolo)});cp.on('error',()=>{net.err='  |  Could not join room'})})}
+setInterval(()=>{if(!playing)return;
+ if(net.role==='client'&&net.hostConn&&net.hostConn.open)net.hostConn.send({t:'p',x:q(P.p.x),y:q(P.p.y),z:q(P.p.z),yaw:q(myYaw())});
+ else if(net.role==='host'&&net.conns.length){const pl=[[P.nid,q(P.p.x),q(P.p.y),q(P.p.z),q(myYaw()),q(Math.max(P.imm,0)),'Host']];
+  for(const k in net.rp){const r=net.rp[k];pl.push([r.nid,q(r.p.x),q(r.p.y),q(r.p.z),q(r.yaw),q(Math.max(r.imm,0)),r.name])}
+  const s={t:'s',it:it.nid,pl,bt:bots.map(b=>[q(b.p.x),q(b.p.y),q(b.p.z),q(b.v.x),q(b.v.z),q(Math.max(b.imm,0))])};
+  for(const c of net.conns)if(c.open)c.send(s)}},66);
 let tm=0,last=performance.now(),runT=0;
 function frame(now){let dt=Math.min((now-last)/1000,.033);last=now;
  if(playing){tm+=dt;fid++;fdt=dt;
@@ -164,18 +197,20 @@ function frame(now){let dt=Math.min((now-last)/1000,.033);last=now;
    if((ix||iz)&&Math.hypot(P.v.x,P.v.z)<4.5)P.v.addScaledVector(w,(g?28:5)*d);
    if(g){const f=Math.exp(-2.2*d);P.v.x*=f;P.v.z*=f}else{const f=Math.exp(-.08*d);P.v.x*=f;P.v.z*=f}
    if(ren.xr.isPresenting)xrStep(d);else{P.v.y-=16*d;phys(P,d)}
-   for(const b of bots)botAI(b,d);}
-  P.imm-=dt;if(P.p.y<-6)respawn(P,6);
-  if(it.tagCd>0)it.tagCd-=dt;
-  for(const o of ents){if(o===it||o.imm>0||(it.tagCd>0))continue;if(it.p.distanceTo(o.p)<1.25){tag(it,o);break}}
+   if(net.role!=='client')for(const b of bots)botAI(b,d);}
+  P.imm-=dt;for(const k in net.rp)net.rp[k].imm-=dt;if(P.p.y<-6)respawn(P,6);
+  const hostSide=net.role!=='client';if(hostSide&&it.tagCd>0)it.tagCd-=dt;
+  for(const o of hostSide?ents:[]){if(o===it||o.imm>0||(it.tagCd>0))continue;if(it.p.distanceTo(o.p)<1.25){tag(it,o);break}}
   if(it!==P)runT+=dt;
  }
  if(!ren.xr.isPresenting){cam.position.set(P.p.x,P.p.y+.4,P.p.z);cam.rotation.set(pitch,yaw,0)}
  hands.forEach((m,h)=>{const a=Math.max(P.an[h],0)/.2;m.position.set((h?.4:-.4),-.32-a*.12,-.6+a*.1)});
+ for(const k in net.rp){const r=net.rp[k];r.mesh.position.lerp(r.tp,.35);r.mesh.rotation.y=r.yaw+Math.PI;r.mat.color.setHex(it===r?0xff3347:r.col);r.mat.emissive.setHex(r.imm>0?0x333355:0)}
+ if(net.role==='client')for(const b of bots){b.mesh.position.lerp(b.tp,.35);b.mat.color.setHex(it===b?0xff3347:b.col);b.mat.emissive.setHex(b.imm>0?0x333355:0)}
  core.rotation.y=tm;core.scale.setScalar(1+Math.sin(tm*2)*.08);
  const you=it===P;fl.className=you?'it':'';ctl.forEach(c=>c.children[0].material.color.setHex(you?0xff3347:skin));
- st.textContent=you?'🔴 YOU ARE IT! Tag a monke!':'🟢 Run! IT is '+'Bot '+(it.id+1);
- sub.textContent='Time as runner: '+runT.toFixed(0)+'s'+(P.imm>0?'  •  protected':'');
+ st.textContent=you?'🔴 YOU ARE IT! Tag a monke!':'🟢 Run! IT is '+(it.name||'Bot '+(it.id+1));
+ sub.textContent='Time as runner: '+runT.toFixed(0)+'s'+(net.role==='solo'?net.err:'  |  Online: '+(1+Object.keys(net.rp).length)+' players')+(P.imm>0?'  •  protected':'');
  ren.render(scene,cam)}
 ren.setAnimationLoop(frame);
 </script></body></html>
