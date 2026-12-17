@@ -120,10 +120,10 @@ function push(h){if(P.cd[h]>0)return;const L=look(),R=new T.Vector3(Math.cos(yaw
  const hp=new T.Vector3(P.p.x+R.x*(h?.5:-.5)+L.x*.5,P.p.y-.3+L.y*.3,P.p.z+R.z*(h?.5:-.5)+L.z*.5);
  let bd=1.05,bx=0,by=0,bz=0,f=false;
  for(const b of solids){const x=cl(hp.x,b.x0,b.x1),y=cl(hp.y,b.y0,b.y1),z=cl(hp.z,b.z0,b.z1),d=Math.hypot(hp.x-x,hp.y-y,hp.z-z);if(d<bd){bd=d;bx=x;by=y;bz=z;f=true}}
- P.cd[h]=.2;P.an[h]=.2;if(!f)return;
+ P.cd[h]=.28;P.an[h]=.2;if(!f)return;
  const n=bd>1e-4?new T.Vector3(hp.x-bx,hp.y-by,hp.z-bz).normalize():new T.Vector3(0,1,0);
  const t=L.clone().addScaledVector(n,-L.dot(n));const dir=n.multiplyScalar(.75).add(t).add(new T.Vector3(0,.12,0)).normalize();
- P.v.addScaledVector(dir,7.5);const sp=P.v.length();if(sp>19)P.v.multiplyScalar(19/sp)}
+ P.v.addScaledVector(dir,7.5);const sp=P.v.length();if(sp>12)P.v.multiplyScalar(12/sp)}
 function tag(a,b){it=b;a.imm=b.imm=2.5;b.tagCd=2}
 function respawn(o,i){const sp=spawns[i%spawns.length];o.p.set(sp[0],sp[1],sp[2]);o.v.set(0,0,0);if(o===P)xrInit=true}
 function botAI(b,dt){let dx,dz,cap;b.imm-=dt;
@@ -166,7 +166,7 @@ function addRP(id){const col=[0xff9f43,0x54a0ff,0x1dd1a1,0xf368e0,0xfeca57,0x48d
  for(const sx of[-1,1]){const a=new T.Mesh(new T.CylinderGeometry(.08,.08,1.1,6),bm);a.position.set(sx*.5,-.1,.2);a.rotation.x=.3;g.add(a)}
  scene.add(g);const e={p:new T.Vector3(),v:new T.Vector3(),r:.45,imm:0,nid:id,name:'Player '+(++net.n),mesh:g,mat:bm,col,yaw:0,tp:new T.Vector3()};net.rp[id]=e;ents.push(e);return e}
 function dropPlayer(id){const r=net.rp[id];if(!r)return;scene.remove(r.mesh);ents.splice(ents.indexOf(r),1);if(it===r)it=bots[0];delete net.rp[id]}
-function hostData(c,d){if(d.t!=='p')return;const r=net.rp[c.peer]||addRP(c.peer);r.p.set(d.x,d.y,d.z);r.tp.copy(r.p);r.yaw=d.yaw}
+function hostData(c,d){if(d.t!=='p')return;const r=net.rp[c.peer]||addRP(c.peer);const n=performance.now(),dt=Math.min((n-(r.lt||n-66))/1000,.5),nv=new T.Vector3(d.x,d.y,d.z),dd=nv.distanceTo(r.p);if(r.lt&&dd>24*dt+.6)nv.sub(r.p).setLength(24*dt+.6).add(r.p);r.lt=n;r.p.copy(nv);r.tp.copy(nv);r.yaw=d.yaw}
 function clientData(d){if(d.t!=='s')return;const seen={};
  for(const [id,x,y,z,yw,im,nm] of d.pl){if(id===P.nid){P.imm=im;continue}seen[id]=1;const r=net.rp[id]||addRP(id);r.tp.set(x,y,z);r.p.set(x,y,z);r.yaw=yw;r.imm=im;r.name=nm}
  for(const k in net.rp)if(!seen[k])dropPlayer(k);
@@ -187,11 +187,11 @@ setInterval(()=>{if(!playing)return;
   for(const k in net.rp){const r=net.rp[k];pl.push([r.nid,q(r.p.x),q(r.p.y),q(r.p.z),q(r.yaw),q(Math.max(r.imm,0)),r.name])}
   const s={t:'s',it:it.nid,pl,bt:bots.map(b=>[q(b.p.x),q(b.p.y),q(b.p.z),q(b.v.x),q(b.v.z),q(Math.max(b.imm,0))])};
   for(const c of net.conns)if(c.open)c.send(s)}},66);
-let tm=0,last=performance.now(),runT=0;
+const pr=[false,false];let tm=0,last=performance.now(),runT=0;
 function frame(now){let dt=Math.min((now-last)/1000,.033);last=now;
  if(playing){tm+=dt;fid++;fdt=dt;
   for(let k=0;k<2;k++){const d=dt/2;
-   for(let h=0;h<2;h++){P.cd[h]-=d;P.an[h]-=d;if(held(h))push(h)}
+   for(let h=0;h<2;h++){P.cd[h]-=d;P.an[h]-=d;const cu=held(h);if(cu&&!pr[h])push(h);pr[h]=cu}
    const fw=new T.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),rt=new T.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
    let ix=(kd.KeyD?1:0)-(kd.KeyA?1:0)+mv.x,iz=(kd.KeyW?1:0)-(kd.KeyS?1:0)+mv.y;const im=Math.hypot(ix,iz);if(im>1){ix/=im;iz/=im}
    const g=P.ground,w=V.set(0,0,0).addScaledVector(rt,ix).addScaledVector(fw,iz);
