@@ -175,20 +175,41 @@ let xrInit=false,fid=0,xrFid=-1,fdt=.016;
 const vrb=document.getElementById('vr');
 if(navigator.xr)navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok)vrb.style.display='block'}).catch(()=>{});
 vrb.onclick=async()=>{startNet();try{const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});ren.xr.setReferenceSpaceType('local-floor');await ren.xr.setSession(s);xrInit=true;P.r=.3;playing=true;msg.style.display='none';hands.forEach(h=>h.visible=false);
- s.addEventListener('end',()=>{playing=false;P.r=.45;rig.position.set(0,0,0);hands.forEach(h=>h.visible=true);msg.style.display='flex'})}catch(e){vrb.textContent='VR could not start here'}};
-const ctl=[0,1].map(i=>{const c=ren.xr.getController(i);rig.add(c);c.add(mkHand());return c});
+ s.addEventListener('end',()=>{mods.fly=mods.low=mods.boost=mods.god=false;M.open=false;M.mesh.visible=false;M.ray.visible=false;playing=false;P.r=.45;rig.position.set(0,0,0);hands.forEach(h=>h.visible=true);msg.style.display='flex'})}catch(e){vrb.textContent='VR could not start here'}};
+const ctl=[0,1].map(i=>{const c=ren.xr.getController(i);rig.add(c);c.add(mkHand());c.addEventListener('connected',e=>{c.userData.h=e.data.handedness;c.userData.src=e.data;attachMenu()});return c});
 const hl=[new T.Vector3(),new T.Vector3()],ht=[false,false],hv=[new T.Vector3(),new T.Vector3()];
+// ---- VR-ONLY MOD MENU (never reachable on PC) ----
+const mods={fly:false,low:false,boost:false,god:false,spd:1},modsOn=()=>ren.xr.isPresenting&&net.role==='solo';
+const MB=[['fly','Fly'],['low','Low gravity'],['boost','Super launch'],['god','Cannot be tagged'],['spd','Fly speed']];
+const M={open:false,hov:-1,tb:false,tr:false,cv:document.createElement('canvas')};M.cv.width=512;M.cv.height=620;
+M.tex=new T.CanvasTexture(M.cv);M.mesh=new T.Mesh(new T.PlaneGeometry(.3,.363),new T.MeshBasicMaterial({map:M.tex,transparent:true,side:T.DoubleSide}));M.mesh.visible=false;M.mesh.position.set(0,.1,-.06);M.mesh.rotation.x=-1;
+M.ray=new T.Mesh(new T.BoxGeometry(.004,.004,3),new T.MeshBasicMaterial({color:0x4de1ff}));M.ray.position.z=-1.5;M.ray.visible=false;
+function drawMenu(){const c=M.cv.getContext('2d'),lk=net.role!=='solo';c.fillStyle='rgba(8,16,30,.93)';c.fillRect(0,0,512,620);c.fillStyle='#4de1ff';c.font='bold 38px sans-serif';c.fillText('Mods (VR only)',24,52);
+ c.font='24px sans-serif';c.fillStyle=lk?'#ffb35c':'#9fb3cc';c.fillText(lk?'Offline only: clear the room code.':'Point right hand, press trigger',24,88);
+ MB.forEach((b,i)=>{const y=108+i*100,on=b[0]==='spd'||mods[b[0]];c.fillStyle=lk?'#2a3342':M.hov===i?'#3b6a8a':on?'#1f7a4d':'#2c3b52';c.fillRect(24,y,464,84);c.fillStyle='#fff';c.font='bold 34px sans-serif';c.fillText(b[1],44,y+53);c.textAlign='right';c.fillText(b[0]==='spd'?'x'+mods.spd:(mods[b[0]]?'ON':'OFF'),470,y+53);c.textAlign='left'});M.tex.needsUpdate=true}
+function attachMenu(){const L=ctl.find(c=>c.userData.h==='left'),R=ctl.find(c=>c.userData.h==='right');if(L&&!M.la){L.add(M.mesh);M.la=1}if(R&&!M.ra){R.add(M.ray);M.ra=1}drawMenu()}
+const padOf=h=>{const c=ctl.find(x=>x.userData.h===h);return c&&c.userData.src&&c.userData.src.gamepad},pbtn=(g,i)=>!!(g&&g.buttons[i]&&g.buttons[i].pressed),dz=v=>Math.abs(v)<.15?0:v;
+function vrFrame(){const gl=padOf('left'),gr=padOf('right'),R=ctl.find(c=>c.userData.h==='right')||ctl[1];
+ const tb=pbtn(gl,4)||pbtn(gl,5);if(tb&&!M.tb){M.open=!M.open;M.mesh.visible=M.open;M.ray.visible=M.open;drawMenu()}M.tb=tb;
+ if(M.open){rig.updateMatrixWorld(true);rc.ray.origin.setFromMatrixPosition(R.matrixWorld);rc.ray.direction.set(0,0,-1).transformDirection(R.matrixWorld);
+  const h=rc.intersectObject(M.mesh)[0];let hv2=-1;if(h&&h.uv){const px=h.uv.x*512,py=(1-h.uv.y)*620;MB.forEach((b,i)=>{const y=108+i*100;if(px>24&&px<488&&py>y&&py<y+84)hv2=i})}
+  const tr=pbtn(gr,0);if(tr&&!M.tr&&hv2>=0&&net.role==='solo'){const k=MB[hv2][0];if(k==='spd')mods.spd=mods.spd%3+1;else mods[k]=!mods[k];drawMenu()}M.tr=tr;
+  if(hv2!==M.hov){M.hov=hv2;drawMenu()}}
+ if(!modsOn())mods.fly=mods.low=mods.boost=mods.god=false;
+ if(modsOn()&&mods.god)P.imm=Math.max(P.imm,1)}
+function modFly(){const gl=padOf('left'),gr=padOf('right'),lx=dz(gl&&gl.axes[2]||0),ly=dz(gl&&gl.axes[3]||0),ry=dz(gr&&gr.axes[3]||0);
+ cam.getWorldDirection(V);let fx=V.x,fz=V.z;const m=Math.hypot(fx,fz)||1;fx/=m;fz/=m;const sp=6*mods.spd;P.v.set((fx*-ly-fz*lx)*sp,-ry*sp,(fz*-ly+fx*lx)*sp)}
 function xrStep(d){const hd=cam.position;
  if(xrInit){rig.position.set(P.p.x-hd.x,P.p.y-hd.y,P.p.z-hd.z);xrInit=false}
  P.p.set(rig.position.x+hd.x,rig.position.y+hd.y,rig.position.z+hd.z);
- if(xrFid!==fid){xrFid=fid;
+ if(xrFid!==fid){xrFid=fid;vrFrame();
   for(let i=0;i<2;i++){const c=ctl[i].position,wx=rig.position.x+c.x,wy=rig.position.y+c.y,wz=rig.position.z+c.z;let hit=false;
    for(const b of solids)if(wx>b.x0-.1&&wx<b.x1+.1&&wy>b.y0-.1&&wy<b.y1+.1&&wz>b.z0-.1&&wz<b.z1+.1){hit=true;break}
    if(hit&&ht[i]){const dx=hl[i].x-c.x,dy=hl[i].y-c.y,dz=hl[i].z-c.z;P.p.x+=dx;P.p.y+=dy;P.p.z+=dz;hv[i].lerp(new T.Vector3(dx,dy,dz).divideScalar(Math.max(fdt,.004)),.5)}
-   else if(!hit&&ht[i]){P.v.copy(hv[i]).multiplyScalar(1.15);if(P.v.length()>16)P.v.setLength(16)}
+   else if(!hit&&ht[i]){const bo=modsOn()&&mods.boost;P.v.copy(hv[i]).multiplyScalar(bo?1.8:1.15);if(P.v.length()>(bo?30:16))P.v.setLength(bo?30:16)}
    if(hit&&!ht[i])hv[i].set(0,0,0);
    ht[i]=hit;hl[i].set(c.x,c.y,c.z)}}
- if(ht[0]||ht[1])P.v.set(0,0,0);else{P.v.y-=G*.875*d;const f=Math.exp(-.05*d);P.v.x*=f;P.v.z*=f}
+ if(modsOn()&&mods.fly)modFly();else if(ht[0]||ht[1])P.v.set(0,0,0);else{P.v.y-=G*(modsOn()&&mods.low?.3:1)*.875*d;const f=Math.exp(-.05*d);P.v.x*=f;P.v.z*=f}
  phys(P,d);rig.position.set(P.p.x-hd.x,P.p.y-hd.y,P.p.z-hd.z)}
 // ---- MULTIPLAYER (PeerJS, host-authoritative) ----
 bots.forEach((b,i)=>{b.nid='b'+i;b.tp=b.p.clone()});P.nid='H';
