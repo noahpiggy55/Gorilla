@@ -197,20 +197,21 @@ function vrFrame(){const gl=padOf('left'),gr=padOf('right'),R=ctl.find(c=>c.user
   if(hv2!==M.hov){M.hov=hv2;drawMenu()}}
  if(!modsOn())mods.fly=mods.low=mods.boost=mods.god=false;
  if(modsOn()&&mods.god)P.imm=Math.max(P.imm,1)}
+const LIFT=.8;
 function modFly(){const gl=padOf('left'),gr=padOf('right'),lx=dz(gl&&gl.axes[2]||0),ly=dz(gl&&gl.axes[3]||0),ry=dz(gr&&gr.axes[3]||0);
  cam.getWorldDirection(V);let fx=V.x,fz=V.z;const m=Math.hypot(fx,fz)||1;fx/=m;fz/=m;const sp=6*mods.spd;P.v.set((fx*-ly-fz*lx)*sp,-ry*sp,(fz*-ly+fx*lx)*sp)}
 function xrStep(d){const hd=cam.position;
- if(xrInit){rig.position.set(P.p.x-hd.x,P.p.y-hd.y,P.p.z-hd.z);xrInit=false}
- P.p.set(rig.position.x+hd.x,rig.position.y+hd.y,rig.position.z+hd.z);
+ if(xrInit){rig.position.set(P.p.x-hd.x,P.p.y-hd.y+LIFT,P.p.z-hd.z);xrInit=false}
+ P.p.set(rig.position.x+hd.x,rig.position.y+hd.y-LIFT,rig.position.z+hd.z);
  if(xrFid!==fid){xrFid=fid;vrFrame();
   for(let i=0;i<2;i++){const c=ctl[i].position,wx=rig.position.x+c.x,wy=rig.position.y+c.y,wz=rig.position.z+c.z;let hit=false;
    for(const b of solids)if(wx>b.x0-.1&&wx<b.x1+.1&&wy>b.y0-.1&&wy<b.y1+.1&&wz>b.z0-.1&&wz<b.z1+.1){hit=true;break}
-   if(hit&&ht[i]){const dx=hl[i].x-c.x,dy=hl[i].y-c.y,dz=hl[i].z-c.z;P.p.x+=dx;P.p.y+=dy;P.p.z+=dz;hv[i].lerp(new T.Vector3(dx,dy,dz).divideScalar(Math.max(fdt,.004)),.5)}
-   else if(!hit&&ht[i]){const bo=modsOn()&&mods.boost;P.v.copy(hv[i]).multiplyScalar(bo?1.8:1.15);if(P.v.length()>(bo?30:16))P.v.setLength(bo?30:16)}
+   if(hit&&ht[i]){const dx=hl[i].x-c.x,dy=hl[i].y-c.y,dz=hl[i].z-c.z;P.p.x+=dx;P.p.y+=dy;P.p.z+=dz;hv[i].lerp(new T.Vector3(dx,dy,dz).divideScalar(Math.max(fdt,.004)),.75)}
+   else if(!hit&&ht[i]){const bo=modsOn()&&mods.boost;P.v.copy(hv[i]).multiplyScalar(bo?1.9:1.4);if(P.v.length()>(bo?30:16))P.v.setLength(bo?30:16)}
    if(hit&&!ht[i])hv[i].set(0,0,0);
    ht[i]=hit;hl[i].set(c.x,c.y,c.z)}}
  if(modsOn()&&mods.fly)modFly();else if(ht[0]||ht[1])P.v.set(0,0,0);else{P.v.y-=G*(modsOn()&&mods.low?.3:1)*.875*d;const f=Math.exp(-.05*d);P.v.x*=f;P.v.z*=f}
- phys(P,d);rig.position.set(P.p.x-hd.x,P.p.y-hd.y,P.p.z-hd.z)}
+ phys(P,d);rig.position.set(P.p.x-hd.x,P.p.y-hd.y+LIFT,P.p.z-hd.z)}
 // ---- MULTIPLAYER (PeerJS, host-authoritative) ----
 bots.forEach((b,i)=>{b.nid='b'+i;b.tp=b.p.clone()});P.nid='H';
 const net={role:'solo',conns:[],hostConn:null,rp:{},n:0,err:'',started:false};
