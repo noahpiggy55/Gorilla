@@ -62,7 +62,7 @@ const sun=new T.DirectionalLight(0xffffff,.55);sun.position.set(20,40,10);scene.
 for(const [x,z] of [[-25,-25],[25,-25],[-25,25],[25,25],[0,0]]){const l=new T.PointLight(0x4de1ff,.8,45);l.position.set(x,9,z);scene.add(l)}
 // ---- MAP ----
 const solids=[];
-function box(x,y,z,w,h,d,c,e){const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color:c,emissive:e||0}));m.position.set(x,y+h/2,z);scene.add(m);solids.push(sd);return{m,sd}}
+function box(x,y,z,w,h,d,c,e){const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshLambertMaterial({color:c,emissive:e||0}));m.position.set(x,y+h/2,z);scene.add(m);const sd={x0:x-w/2,x1:x+w/2,y0:y,y1:y+h,z0:z-d/2,z1:z+d/2};solids.push(sd);return{m,sd}}
 function glow(x,y,z,w,h,d,c){const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshBasicMaterial({color:c}));m.position.set(x,y,z);scene.add(m)}
 box(0,-1,0,104,1,104,0x2b3b52);
 for(const [x,z,w,d] of [[0,-51,104,2],[0,51,104,2],[-51,0,2,104],[51,0,2,104]]){box(x,0,z,w,16,d,0x1f2e45);glow(x,3,z+(z?-Math.sign(z):0),z?w:.2,.25,z?.2:d,0x4de1ff);glow(x+(x?-Math.sign(x):0),9,z,x?.2:w,.25,x?d:.2,0xff7a3d)}
